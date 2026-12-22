@@ -1,0 +1,102 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Подключение общей базы</title>
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#14181c">
+<link rel="stylesheet" href="app.css">
+<style>
+  html, body { height: auto; }
+  body { display: block; overflow: auto; }
+  .wrap { display: grid; gap: 16px; max-width: 560px; margin: 0 auto; padding: 20px 16px 60px; }
+  .step { display: grid; gap: 10px; }
+  .step-n { display: inline-flex; align-items: center; justify-content: center; width: 30px; height: 30px; margin-right: 8px; border-radius: 6px; background: var(--tape); color: var(--tape-ink); font: 700 16px/1 var(--fm); vertical-align: 3px; }
+  .wrap p { margin: 0; }
+  .wrap .in { font-size: 15px; }
+  #res:empty { display: none; }
+  code { font-family: var(--fm); font-size: .92em; background: var(--sunk); padding: 1px 5px; border-radius: 4px; overflow-wrap: anywhere; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="gate-top"><span class="gate-k">Система ремонта</span><a class="btn sm ghost" href="./">К приложению</a></div>
+  <h1 class="h1">Общая база для команды</h1>
+  <p class="lead">Это делается один раз, минут за десять. После этого у каждого будет свой вход, а ты увидишь, кто и что менял. База бесплатная и заводится на твоё имя.</p>
+
+  <section class="card step">
+    <h2 class="h2"><span class="step-n">1</span>Заведи проект</h2>
+    <p>Открой сайт базы и войди через свой гитхаб: кнопка «Continue with GitHub».</p>
+    <div class="row"><a class="btn primary" href="https://supabase.com/dashboard/new" target="_blank" rel="noopener">Открыть сайт базы</a></div>
+    <p>Создай проект. Имя любое, например <code>stroyka</code>. Пароль базы пусть придумает сам сайт: кнопка «Generate a password». Регион выбери европейский, например Frankfurt. Нажми «Create new project» и подожди пару минут.</p>
+    <p class="hint">Пароль базы никому не отправляй, мне тоже. Он для работы приложения не нужен.</p>
+  </section>
+
+  <section class="card step">
+    <h2 class="h2"><span class="step-n">2</span>Запусти скрипт</h2>
+    <p>В проекте слева открой раздел «SQL Editor». Скопируй скрипт кнопкой ниже, вставь в пустое окно и нажми «Run». Внизу должно появиться «Success».</p>
+    <div class="row"><button class="btn primary" id="copy-sql">Скопировать скрипт</button><a class="btn ghost" href="server/setup.sql" target="_blank" rel="noopener">Посмотреть скрипт</a></div>
+    <p class="hint" id="copy-note">Скрипт создаёт закрытые таблицы и вход для команды. Запускать его повторно безопасно.</p>
+  </section>
+
+  <section class="card step">
+    <h2 class="h2"><span class="step-n">3</span>Найди адрес и ключ</h2>
+    <p>Вверху страницы проекта нажми «Connect» или открой «Project Settings», раздел про ключи. Нужны две строки.</p>
+    <p>Адрес проекта, «Project URL». Он выглядит так: <code>https://abcdefgh.supabase.co</code></p>
+    <p>Открытый ключ. Он называется «Publishable key» и начинается с <code>sb_publishable_</code>. В старом виде он называется «anon public» и начинается с <code>eyJ</code>.</p>
+    <p class="hint">Открытый ключ не секрет: он лежит в коде любого сайта с такой базой и доступа к данным сам не даёт. Ключ со словом «secret» или «service_role» не бери и никому не показывай.</p>
+  </section>
+
+  <section class="card step">
+    <h2 class="h2"><span class="step-n">4</span>Проверь и отправь Клоду</h2>
+    <label class="fld"><span class="fl">Адрес проекта</span><input class="in" id="url" placeholder="https://….supabase.co" autocapitalize="none" spellcheck="false" autocomplete="off"></label>
+    <label class="fld"><span class="fl">Открытый ключ</span><input class="in" id="key" placeholder="sb_publishable_…" autocapitalize="none" spellcheck="false" autocomplete="off"></label>
+    <div class="row"><button class="btn primary" id="check">Проверить</button></div>
+    <div id="res"></div>
+  </section>
+</div>
+<div id="toast" role="status" aria-live="polite"></div>
+<script>
+(function () {
+  function $(s) { return document.querySelector(s); }
+  function esc(s) { return String(s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+  var tt = null;
+  function toast(t) { var el = $('#toast'); el.textContent = t; el.classList.add('on'); clearTimeout(tt); tt = setTimeout(function () { el.classList.remove('on'); }, 3200); }
+  function copy(text, ok, fallbackId) {
+    function manual() {
+      var a = document.createElement('textarea'); a.className = 'in ta'; a.rows = 8; a.readOnly = true; a.value = text;
+      var host = $('#' + fallbackId); host.textContent = 'Не получилось скопировать само. Выдели текст ниже и скопируй. '; host.appendChild(a); a.focus(); a.select();
+    }
+    try { navigator.clipboard.writeText(text).then(function () { toast(ok); }, manual); } catch (e) { manual(); }
+  }
+  $('#copy-sql').addEventListener('click', function () {
+    fetch('server/setup.sql', { cache: 'no-cache' }).then(function (r) { if (!r.ok) throw 0; return r.text(); })
+      .then(function (t) { copy(t, 'Скрипт скопирован. Вставь его в SQL Editor и нажми Run', 'copy-note'); }, function () { toast('Скрипт не загрузился. Проверь связь'); });
+  });
+  function show(cls, html) { $('#res').innerHTML = '<div class="note ' + cls + '">' + html + '</div>'; }
+  $('#check').addEventListener('click', function () {
+    var url = $('#url').value.trim().replace(/\/+$/, '').replace(/\/rest\/v1.*$/, ''), key = $('#key').value.trim();
+    if (!/^https:\/\/[a-z0-9.-]+$/i.test(url) && !/^http:\/\/(127\.0\.0\.1|localhost)(:\d+)?$/.test(url)) return show('n-warn', 'Адрес должен начинаться с https:// и не содержать ничего после имени сайта.');
+    if (key.length < 20) return show('n-warn', 'Вставь открытый ключ целиком.');
+    if (/secret|service_role/i.test(key)) return show('n-warn', 'Это секретный ключ. Его сюда не надо: возьми открытый, «Publishable» или «anon public».');
+    show('', 'Проверяю…');
+    var h = { 'Content-Type': 'application/json', apikey: key };
+    if (/^eyJ/.test(key)) h.Authorization = 'Bearer ' + key;
+    fetch(url + '/rest/v1/rpc/rm_info', { method: 'POST', headers: h, body: '{}' }).then(function (r) {
+      return r.json().then(function (j) { return { s: r.status, j: j }; }, function () { return { s: r.status, j: null }; });
+    }).then(function (x) {
+      if (x.s === 200 && x.j && x.j.ok) {
+        var line = 'Адрес базы: ' + url + '\nОткрытый ключ: ' + key;
+        show('n-ok', '<b>Сервер отвечает, скрипт на месте.</b> ' + (x.j.owner ? 'Руководитель там уже есть.' : 'Руководителя пока нет: им станет тот, кто войдёт первым. Войди первым сам.') +
+          ' Отправь Клоду две строки, он подключит приложение.<div class="row top8"><button class="btn primary" id="send">Скопировать для Клода</button></div><p class="hint" id="send-note"></p>');
+        $('#send').addEventListener('click', function () { copy(line, 'Скопировано. Вставь в чат с Клодом', 'send-note'); });
+      } else if (x.s === 401 || x.s === 403) show('n-warn', 'Сервер не принял ключ. Проверь, что это открытый ключ этого же проекта.');
+      else if (x.s === 404 || (x.j && /PGRST202|function/i.test(JSON.stringify(x.j)))) show('n-warn', 'Проект отвечает, но скрипт ещё не запущен. Вернись к шагу 2.');
+      else show('n-warn', 'Сервер ответил непонятно (код ' + x.s + '). Пришли Клоду этот текст: ' + esc(JSON.stringify(x.j || '').slice(0, 200)));
+    }, function () { show('n-warn', 'До сервера не достучаться. Проверь адрес проекта и интернет. Если проект только что создан, подожди минуту.'); });
+  });
+})();
+</script>
+</body>
+</html>

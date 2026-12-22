@@ -136,6 +136,9 @@
       h += '<div class="tbar"><p class="tb-me">' + T('Ты вошёл как {name}', { name: '<b>' + esc(B.user.name) + '</b>' }) + '</p><div class="links">' +
         '<button class="btn ghost" data-act="team-open">' + T('Команда') + '</button><button class="btn ghost" data-act="hist-open">' + T('Журнал') + '</button></div></div>';
     }
+    else if (!B.ready()) {
+      h += '<div class="note">' + T('Сейчас данные живут только в этом телефоне.') + ' <a class="lnk" href="setup.html">' + T('Подключить общую базу для команды') + '</a></div>';
+    }
     return h + '<p class="ver">' + T('Версия {v}', { v: esc((RM.CFG && RM.CFG.version) || '') }) + '</p>';
   };
   /* объект целиком удаляет только руководитель */

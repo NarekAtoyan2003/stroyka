@@ -5,5 +5,5 @@
   var RM = root.RM = root.RM || {};
   RM.CFG = RM.CFG || {};
   RM.CFG.api = { url: '', key: '' };
-  RM.CFG.version = '2026.12.23-1';
+  RM.CFG.version = '2026.12.23-2';
 })(typeof window !== 'undefined' ? window : globalThis);
