@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="hy">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Система ремонта квартир</title>
+<meta name="claude:search" content="Рабочее приложение для ремонта квартир под телефон, на армянском и русском. В нём ведут объект от заявки до сдачи: обмер комнат с планом и проверкой размеров, точка адреса на карте, смета по этапам из обмера и базы цен, тринадцать этапов с чек-листами приёмки и фото, платежи, отчёт клиенту. Жёлтая лента этапов сверху, пять вкладок снизу: обмер, смета, этапы, деньги, отчёт. Похоже на журнал прораба, калькулятор сметы и планировщик ремонта.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<meta name="theme-color" content="#14181c">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Стройка">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png" type="image/png">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<!-- Для Клода и других помощников, которые читают эту страницу.
+Данные лежат в базе этого приложения (чтение: db_list / db_get по slug страницы):
+  objects/{id}                      объект: name, address, geo{lat, lng}, maplink, client, status, brief{...}, sum{...}
+  objects/{id}/rooms/{rid}          комната: walls[{len, ang}], diags[{a, b, len}], h, hc[], openings[], points[], fl, wl, photos[{id}]
+  objects/{id}/parts/est            смета: markup, lines{work: {qty, cost, off}}, custom[], mats{}, params{}
+  objects/{id}/parts/stages         этапы: start, st{s01..s13: {status, checks{}, photos[{id}], days, done, note}}
+  objects/{id}/parts/money          деньги: extra[], pay[{date, kind, sum, st, note}]
+  settings/base                     база цен: costs{work: драм}, mprices{}, markup, rules{stage: [{id, text}]}
+Геометрия комнаты: стены идут по часовой стрелке, если стоять внутри лицом к стене и идти слева направо. len в мм.
+ang — внутренний угол комнаты в конце стены, по умолчанию 90, выступ 270. Угол i — начало стены i (буквы А, Б, В...).
+Проём: wall — номер стены с нуля, off — от левого угла стены в мм, w, h, sill (низ от пола), depth (толщина стены или откос),
+to — id комнаты, куда ведёт дверь, или out для входной. Точка: wall, off, dist (отступ от стены внутрь), h, w, hh, d, dia.
+Фото лежат в файлах приложения, id из photos[] открывается как /_blob/{id}. Все суммы в армянских драмах.
+Расчёты и списки работ: js/geom.js, js/calc.js, js/data.js.
+Язык: армянский по умолчанию, русский по кнопке. Русские строки в коде служат ключами, переводы лежат в js/hy.js.
+В данных язык не хранится: названия объектов и комнат остаются как их ввели, house и cond записаны по-русски,
+углы хранятся номерами (буквы на экране зависят от языка). Ссылка на объект: адрес приложения и #o-{id}. -->
+<claude-header class="top" id="top">
+  <button class="h-obj" id="h-obj" data-act="go" data-view="obekty" data-ta="Все объекты">
+    <span class="h-kicker" id="h-kicker"></span>
+    <span class="h-name" id="h-name"></span>
+  </button>
+  <button class="sync s-wait" id="sync" data-act="sync-now" aria-live="polite"><i></i><span id="sync-t"></span></button>
+  <button class="h-lang" id="h-lang" data-act="lang"></button>
+  <button class="h-help" data-act="go" data-view="sistema" data-ta="Как это работает">?</button>
+</claude-header>
+<div class="tape" id="tape" role="group" data-ta="Этапы работ" hidden></div>
+<main id="main" tabindex="-1"></main>
+<nav class="tabs" id="tabs" data-ta="Разделы объекта">
+  <button data-act="go" data-view="obmer" data-t="Обмер"></button>
+  <button data-act="go" data-view="smeta" data-t="Смета"></button>
+  <button data-act="go" data-view="etapy" data-t="Этапы"></button>
+  <button data-act="go" data-view="dengi" data-t="Деньги"></button>
+  <button data-act="go" data-view="otchet" data-t="Отчёт"></button>
+</nav>
+<div id="overlay" hidden></div>
+<div id="toast" role="status" aria-live="polite"></div>
+<input type="file" id="photo-input" accept="image/*" multiple hidden data-ta="Выбрать фото">
+<script src="js/geom.js"></script>
+<script src="js/i18n.js"></script>
+<script src="js/config.js"></script>
+<script src="js/hy.js"></script>
+<script src="js/geo.js"></script>
+<script src="js/data.js"></script>
+<script src="js/calc.js"></script>
+<script src="js/plan.js"></script>
+<script src="js/store.js"></script>
+<script src="js/backend.js"></script>
+<script src="js/ui-core.js"></script>
+<script src="js/ui-obmer.js"></script>
+<script src="js/ui-work.js"></script>
+<script src="js/ui-team.js"></script>
+<script>
+(function () {
+  /* шрифты подключаются после запуска, чтобы на слабой связи страница не ждала их */
+  var fl = document.createElement('link');
+  fl.rel = 'stylesheet';
+  fl.href = 'https://fonts.googleapis.com/css2?family=Golos+Text:wght@400;500;600;700&family=JetBrains+Mono:wght@500;700&family=Sofia+Sans+Condensed:wght@700;800&display=swap';
+  document.head.appendChild(fl);
+  var fa = document.createElement('link');
+  fa.rel = 'stylesheet';
+  fa.href = 'https://fonts.googleapis.com/css2?family=Noto+Sans+Armenian:wdth,wght@62.5..100,400..800&display=swap';
+  document.head.appendChild(fa);
+  /* на обычном сайте страница запоминается телефоном и открывается без связи; внутри Клода это закрыто и не нужно */
+  try {
+    if ('serviceWorker' in navigator && !window.RM.env.inClaude() && (location.protocol === 'https:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1')) navigator.serviceWorker.register('sw.js').catch(function () {});
+  } catch (e) {}
+  var UI = window.RM.UI, St = window.RM.Store, hot = window.claude && window.claude.hot;
+  if (hot && hot.snapshot) hot.snapshot(function () { return { nav: UI.nav, open: UI.open, lang: window.RM.lang(), local: St.dump() }; });
+  if (hot && hot.ready) hot.ready(UI.start); else UI.start((hot && hot.data) || {});
+})();
+</script>
+</body>
+</html>
